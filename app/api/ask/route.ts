@@ -1,11 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { askMultipleCharacters } from '@/lib/openai';
+import { checkRateLimit } from '@/lib/rate-limit';
 import { AskRequest, CharacterId } from '@/lib/types';
 
 const validCharacters: CharacterId[] = ['libai', 'sushi', 'zhugeliang'];
 
 export async function POST(request: NextRequest) {
   try {
+    // 频率限制：每个 IP 每分钟最多 3 次
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    const { allowed, retryAfterSeconds } = checkRateLimit(ip);
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'rate_limit', message: `祖宗也需要休息，请 ${retryAfterSeconds} 秒后再问` },
+        { status: 429 }
+      );
+    }
+
     const body = (await request.json()) as AskRequest;
     const { question, characters } = body;
 
